@@ -1,3 +1,4 @@
+from .transition import plan
 import csv
 import json
 from pathlib import Path
@@ -16,7 +17,13 @@ def timeline(tracks):
                 480 / previous.bpm, 480 / t.bpm, previous.seconds / 2, t.seconds / 2
             )
         start -= overlap
+        p = plan(previous, t)
         yield dict(
+            mix_out_previous_s=p.out_s if p else None,
+            mix_in_s=p.in_s if p else None,
+            speed_pct=round((p.speed - 1) * 100, 4) if p else None,
+            shift_st=p.shift if p else None,
+            mix_bars=p.bars if p else None,
             track=t.path,
             start_s=round(start, 4),
             duration_s=t.seconds,

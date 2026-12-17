@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 from .core import analyze, order_tracks, candidates, compatibility, camelot
 from .timeline import export, FORMATS
 from .player import Player
+from .transition import plan, render, shortlist
 
 
 class Bus(QObject):
@@ -28,7 +29,8 @@ class Bus(QObject):
 
 
 class Job(QRunnable):
-    def __init__(self, bus, kind, path):
+    def __init__(self, bus, kind, path, pair=None):
+        self.pair = pair
         super().__init__()
         self.bus, self.kind, self.path = bus, kind, path
 
@@ -36,7 +38,11 @@ class Job(QRunnable):
         try:
             from .dsp import decode
 
-            result = (analyze if self.kind == "scan" else decode)(self.path)
+            result = (
+                render(*self.pair)
+                if self.pair
+                else (analyze if self.kind == "scan" else decode)(self.path)
+            )
         except Exception as e:
             result = e
         self.bus.done.emit(self.kind, self.path, result)
@@ -113,7 +119,7 @@ class Wave(QWidget):
 class Studio(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("OpenMix Studio")
+        self.setWindowTitle("OpenMix Studio 0.3.0")
         self.resize(1120, 730)
         self.setAcceptDrops(True)
         self.en = False
@@ -125,6 +131,9 @@ class Studio(QWidget):
         self.bus = Bus(self)
         self.bus.done.connect(self.finish)
         self.player = Player()
+        self.preview = Player()
+        self.serial = 0
+        self.pair = None
         self.pos = 0.0
         self.labels = []
         self.setStyleSheet(
@@ -206,6 +215,13 @@ class Studio(QWidget):
         self.nextlist = QListWidget()
         self.nextlist.itemDoubleClicked.connect(self.jump)
         body.addWidget(self.nextlist, 1)
+        line = row()
+        self.details = QLabel()
+        line.addWidget(self.details, 1)
+        self.listen = btn(line, "试听转场", "Preview mix", self.audition)
+        self.listen.setEnabled(False)
+        btn(line, "停止", "Stop", self.stop_mix)
+        self.nextlist.currentRowChanged.connect(self.describe)
         self.status = QLabel()
         root.addWidget(self.status)
         self.errors = QPlainTextEdit()
@@ -224,6 +240,7 @@ class Studio(QWidget):
     def language(self):
         self.en = not self.en
         self.translate()
+        self.describe(self.nextlist.currentRow())
 
     def translate(self):
         for b, z, e in self.labels:
@@ -295,6 +312,19 @@ class Studio(QWidget):
         self.info()
 
     def finish(self, kind, path, result):
+        if kind == "mix":
+            if path != str(self.serial):
+                return
+            self.listen.setEnabled(True)
+            if isinstance(result, Exception):
+                self.error(result)
+                return
+            self.preview.audio, self.preview.rate = result
+            try:
+                self.preview.play()
+            except Exception as e:
+                self.error(e)
+            return
         if kind == "scan":
             self.pending.discard(path)
             if not isinstance(result, Exception):
@@ -346,14 +376,58 @@ class Studio(QWidget):
             self.pos = 0
             if t:
                 self.pool.start(Job(self.bus, "load", t.path), 1)
+        previous = self.pair[1] if self.pair and self.pair[0] is t else None
+        self.nextlist.blockSignals(True)
         self.nextlist.clear()
+        self.options = []
         if t:
-            self.options = candidates(t, self.tracks)[:8]
+            self.options = shortlist(t, candidates(t, self.tracks))
             for option in self.options:
                 self.nextlist.addItem(
                     f"{compatibility(t,option):5.1f}    {Path(option.path).stem}"
                 )
+        idx = self.options.index(previous) if previous in self.options else 0
+        self.nextlist.setCurrentRow(idx)
+        self.nextlist.blockSignals(False)
+        if previous not in self.options:
+            self.describe(self.nextlist.currentRow())
         self.tick()
+
+    def stop_mix(self):
+        self.serial += 1
+        self.preview.clear()
+        self.listen.setEnabled(bool(self.pair))
+
+    def describe(self, i):
+        self.stop_mix()
+        self.pair = None
+        self.listen.setEnabled(False)
+        self.details.clear()
+        if i < 0 or not self.current:
+            return
+        a, b = self.current, self.options[i]
+        p = plan(a, b)
+        if not p:
+            self.details.setText(
+                self.tr2(
+                    "拍点或有效片段不足，或变速超过 ±8%",
+                    "No usable grid or section, or speed outside ±8%",
+                )
+            )
+            return
+        self.pair = (a, b, p)
+        self.listen.setEnabled(True)
+        self.details.setText(
+            f"A {p.out_s:.2f}s   →   B {p.in_s:.2f}s     |    {a.bpm:g} BPM    B {(p.speed-1)*100:+.2f}%    {p.shift:+d} st    |    {p.bars} "
+            + self.tr2("小节", "bars")
+        )
+
+    def audition(self):
+        if self.pair:
+            self.player.pause()
+            self.stop_mix()
+            self.listen.setEnabled(False)
+            self.pool.start(Job(self.bus, "mix", str(self.serial), self.pair), 2)
 
     def jump(self, item):
         self.table.setCurrentCell(
@@ -376,6 +450,7 @@ class Studio(QWidget):
             self.tick()
 
     def play(self):
+        self.stop_mix()
         try:
             if self.player.stream and self.player.stream.active:
                 self.player.pause()
@@ -425,6 +500,7 @@ class Studio(QWidget):
                 self.error(e)
 
     def closeEvent(self, e):
+        self.stop_mix()
         self.timer.stop()
         self.pool.clear()
         self.player.clear()

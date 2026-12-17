@@ -1,3 +1,8 @@
+# 0.3.0 · Transition preview / 接歌试听
+
+- Pairwise cue selection, speed and key adjustments, background FFmpeg preview and export fields. 新增接歌位置、变速移调、后台转场试听和导出字段。
+- FFmpeg on PATH required for pair preview. 双曲试听依赖本机 FFmpeg。
+
 # 0.2.0 · Windows MVP
 
 - 从命令行原型扩展为双语桌面应用，保留文件夹 CLI。Added a bilingual desktop application alongside folder CLI analysis.

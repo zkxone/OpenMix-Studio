@@ -1,8 +1,17 @@
-# OpenMix Studio 0.2.0 · Windows MVP
+# OpenMix Studio 0.3.0 · Windows MVP
 
 [中文](README.md)
 
 Local audio analysis, preview and set planning. Files stay on your machine. Exports contain absolute paths. Review them before sharing.
+
+## 0.3 Transition preview
+
+[Windows releases](https://github.com/zkxone/OpenMix-Studio/releases/latest). Install FFmpeg on PATH and restart for transition previews. Select A in the library and single-click B in the shortlist. Previewable pairs come first, then raw compatibility within each group. Double-clicking changes the main track. Preview mix plays the overlap only. Stop ends it.
+
+The footer gives A and B source start positions in seconds, target BPM, B speed change (negative slows down), semitones and bars. Every 16 beats, compare peak envelopes and edge distance in the latter half of A and first 35% of B. Try 16/8/4/2/1 bars in 4/4. Half/double time is allowed with ±8% speed and ±2 semitones. Missing grids, unusable sections and excessive shifts in speed disable preview. FFmpeg resampling and atempo feed an equal-power fade. No downbeat, drift or vocal clash detection. Transient artifacts are possible.
+
+Exports add mix_out_previous_s, mix_in_s, speed_pct, shift_st and mix_bars for each adjacent pair. Original start_s and overlap_s remain independent full-track estimates.
+
 
 ## Use the Windows build
 
@@ -11,7 +20,7 @@ Extract the whole x64 archive and run OpenMix.exe beside _internal. Python is un
 1. Drop files or folders, or select multiple files with Import. Folders are scanned one level deep. Duplicate paths are skipped. First analysis can take tens of seconds. Check the pending count and error log.
 2. Switch to English. Select a track and wait for Play. Click the waveform or drag the slider to seek. Use the wheel or plus/minus to zoom up to 64×. Brighter grid lines mark estimated phrases.
 3. Pause and press ± Cue. Press again within 80 ms to remove a cue. Next cue wraps around. Double-click one of up to eight ranked candidates to select it. Changing tracks stops playback.
-4. Wait for analysis to finish, choose Auto order and export CSV or JSON. Only completed rows are included. Save before closing. Cues live in memory and exports. Timeline reload, time stretching and audio rendering are outside this version.
+4. Wait for analysis to finish, choose Auto order and export CSV or JSON. Only completed rows are included. Save before closing. Cues live in memory and exports. Timeline reload, full-set stretching and rendering are outside this version.
 
 ## Source and tests
 
